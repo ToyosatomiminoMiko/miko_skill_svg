@@ -17,7 +17,7 @@ sys.path.insert(0, str(SKILL_ROOT / "scripts"))
 from svgkit.flowchart import Flowchart, estimate_text_width, wrap_text  # noqa: E402
 
 
-def _branch_chart(terminator_shape: str = "stadium") -> Flowchart:
+def _branch_chart(terminator_shape: str = "parallelogram") -> Flowchart:
     chart = Flowchart(
         title="示例",
         subtitle="flowchart 自检",
@@ -46,11 +46,13 @@ class FlowchartTests(unittest.TestCase):
 
     def test_standard_symbols_are_used(self) -> None:
         markup = _branch_chart().build().render()
-        # 起止框用圆角矩形, 判断框用菱形 polygon, 箭头也用 polygon.
+        # 起止框用平行四边形, 处理框用矩形, 判断框用菱形, 箭头用折线 + polygon.
         self.assertIn("<rect", markup)
         self.assertIn("<polygon", markup)
         self.assertIn("<polyline", markup)
-        self.assertRegex(markup, r'<rect[^>]*rx="27"')
+        # 两个起止框都是终止符填色的 4 点 polygon, 不是圆角矩形.
+        self.assertGreaterEqual(markup.count('fill="#e8f1fb"'), 2)
+        self.assertNotRegex(markup, r'<rect[^>]*fill="#e8f1fb"')
         # 判断框是 4 个顶点的 polygon.
         self.assertRegex(
             markup,
@@ -63,17 +65,23 @@ class FlowchartTests(unittest.TestCase):
         self.assertIn('id="t-nodes"', markup)
         self.assertIn('id="t-node-1"', markup)
 
-    def test_parallelogram_terminator_and_io(self) -> None:
-        chart = Flowchart(title="输入输出", terminator_shape="parallelogram")
+    def test_io_uses_parallelogram(self) -> None:
+        chart = Flowchart(title="输入输出")
         start = chart.start("开始")
         data = chart.io("输入：毛坯")
         chart.connect(start, data)
         chart.connect(data, chart.end("结束"))
         markup = chart.build().render()
         ET.fromstring(markup)
-        # 起止框 + 输入输出框都是平行四边形 polygon.
-        self.assertGreaterEqual(markup.count('fill="#e8f1fb"'), 2)
         self.assertIn('fill="#eaf5ea"', markup)
+
+    def test_stadium_terminator_is_opt_in(self) -> None:
+        chart = _branch_chart("stadium")
+        markup = chart.build().render()
+        ET.fromstring(markup)
+        # 指定 stadium 时起止框是终止符填色的圆角矩形.
+        self.assertRegex(markup, r'<rect[^>]*fill="#e8f1fb"')
+        self.assertNotRegex(markup, r'<polygon[^>]*fill="#e8f1fb"')
 
     def test_loop_is_layouted_without_error(self) -> None:
         chart = Flowchart(title="回路")

@@ -120,9 +120,9 @@ stroke-width / stroke-linecap / stroke-linejoin / stroke-opacity / opacity / mas
 ## 程序流程图
 
 框图/流程图不要让调用方手算坐标: `svgkit.flowchart.Flowchart` 只收节点和连线,
-自动分层、分支左右展开、回路走右侧走廊。符号用标准流程图那一套:
-起止=圆角矩形(`start()`/`end()`), 处理=矩形(`step()`), 判断=菱形(`decision()`),
-输入输出=平行四边形(`io()`); 起止框可用 `terminator_shape="parallelogram"` 改形状。
+自动分层、分支左右展开、回路走右侧走廊。符号:
+起止=平行四边形(`start()`/`end()`, 默认), 处理=矩形(`step()`), 判断=菱形(`decision()`),
+输入输出=平行四边形(`io()`); 起止框可用 `terminator_shape="stadium"` 改回圆角矩形。
 
 ```python
 from svgkit.flowchart import Flowchart

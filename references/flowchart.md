@@ -8,14 +8,14 @@
 
 | 图形 | 调用 | 元素 | 用途 |
 | --- | --- | --- | --- |
-| 圆角矩形(终止符) | `start()` / `end()` | `<rect rx="h/2">` | 开始 / 结束 |
+| 平行四边形(起止) | `start()` / `end()` | `<polygon>` 4 点 | 开始 / 结束(默认) |
+| 圆角矩形(终止符) | `start()` / `end()` + `terminator_shape="stadium"` | `<rect rx="h/2">` | 可选的起止样式 |
 | 矩形 | `step()` | `<rect rx="4">` | 处理步骤 |
 | 菱形 | `decision()` | `<polygon>` 4 点 | 判断 |
 | 平行四边形 | `io()` | `<polygon>` 4 点 | 输入 / 输出 |
 
-起止框默认是终止符(圆角矩形)。如果需要把起止画成平行四边形,构造时给
-`terminator_shape="parallelogram"`; 这时它和 `io()` 形状相同,靠位置/标签区分。
-本技能默认按标准流程图的做法: 起止=圆角矩形, 平行四边形=输入输出。
+起止框默认是平行四边形,与 `io()` 形状相同,靠位置/标签区分。需要经典圆角矩形起止时,
+构造时给 `terminator_shape="stadium"`。
 
 节点/连线/连线标签分别落在 `<g id="edges">`、`<g id="nodes">`、`<g id="edge-labels">`。
 多张图内嵌进同一个 HTML 时,用 `id_prefix="x-"` 把 id 变成 `x-edges` / `x-node-1`,
@@ -61,7 +61,7 @@ chart.connect(rework, process)   # process 在上游: 自动按回边处理
 | `decision_text_width` | `200` | 判断框文字折行宽度 |
 | `gap_x` / `gap_y` | `34` / `42` | 同层水平间距 / 层间垂直间距 |
 | `side_gap` | `22` | 判断框左右顶点出线的水平伸出量 |
-| `terminator_shape` | `"stadium"` | `"stadium"` 圆角矩形 / `"parallelogram"` 平行四边形 |
+| `terminator_shape` | `"parallelogram"` | `"parallelogram"` 平行四边形 / `"stadium"` 圆角矩形 |
 | `id_prefix` | `""` | 内嵌多图时给 id 加前缀 |
 | `theme` | 内置浅色 | 覆盖背景/描边/各类节点底色等颜色键 |
 

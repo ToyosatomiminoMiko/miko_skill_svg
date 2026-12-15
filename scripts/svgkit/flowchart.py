@@ -269,7 +269,7 @@ class Flowchart:
         gap_x: float = 34,
         gap_y: float = 42,
         side_gap: float = 22,
-        terminator_shape: str = "stadium",
+        terminator_shape: str = "parallelogram",
         id_prefix: str = "",
         theme: dict[str, str] | None = None,
     ) -> None:
