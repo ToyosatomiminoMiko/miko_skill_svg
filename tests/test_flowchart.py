@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""flowchart 底座的回归测试: 符号/布局/回路/确定性/文本折行.
+
+运行: python3 -m unittest discover -s tests
+"""
+
+from __future__ import annotations
+
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+SKILL_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SKILL_ROOT / "scripts"))
+
+from svgkit.flowchart import Flowchart, estimate_text_width, wrap_text  # noqa: E402
+
+
+def _branch_chart(terminator_shape: str = "stadium") -> Flowchart:
+    chart = Flowchart(
+        title="示例",
+        subtitle="flowchart 自检",
+        id_prefix="t-",
+        terminator_shape=terminator_shape,
+    )
+    start = chart.start("开始")
+    process = chart.step("处理一：读取输入并校验")
+    check = chart.decision("合格？")
+    ok = chart.end("结束")
+    bad = chart.end("不合格")
+    chart.connect(start, process)
+    chart.connect(process, check)
+    chart.connect(check, ok, label="是")
+    chart.connect(check, bad, label="否")
+    return chart
+
+
+class FlowchartTests(unittest.TestCase):
+    def test_build_is_deterministic_and_parses(self) -> None:
+        chart = _branch_chart()
+        first = chart.build().render()
+        second = chart.build().render()
+        self.assertEqual(first, second)
+        ET.fromstring(first)
+
+    def test_standard_symbols_are_used(self) -> None:
+        markup = _branch_chart().build().render()
+        # 起止框用圆角矩形, 判断框用菱形 polygon, 箭头也用 polygon.
+        self.assertIn("<rect", markup)
+        self.assertIn("<polygon", markup)
+        self.assertIn("<polyline", markup)
+        self.assertRegex(markup, r'<rect[^>]*rx="27"')
+        # 判断框是 4 个顶点的 polygon.
+        self.assertRegex(
+            markup,
+            r'<polygon points="[^"]*" fill="#fff7e0"',
+        )
+
+    def test_prefix_keeps_group_ids_unique(self) -> None:
+        markup = _branch_chart().build().render()
+        self.assertIn('id="t-edges"', markup)
+        self.assertIn('id="t-nodes"', markup)
+        self.assertIn('id="t-node-1"', markup)
+
+    def test_parallelogram_terminator_and_io(self) -> None:
+        chart = Flowchart(title="输入输出", terminator_shape="parallelogram")
+        start = chart.start("开始")
+        data = chart.io("输入：毛坯")
+        chart.connect(start, data)
+        chart.connect(data, chart.end("结束"))
+        markup = chart.build().render()
+        ET.fromstring(markup)
+        # 起止框 + 输入输出框都是平行四边形 polygon.
+        self.assertGreaterEqual(markup.count('fill="#e8f1fb"'), 2)
+        self.assertIn('fill="#eaf5ea"', markup)
+
+    def test_loop_is_layouted_without_error(self) -> None:
+        chart = Flowchart(title="回路")
+        start = chart.start("开始")
+        process = chart.step("校直")
+        check = chart.decision("直线度合格？")
+        chart.connect(start, process)
+        chart.connect(process, check)
+        chart.connect(check, chart.end("结束"), label="是")
+        chart.connect(check, process, label="否")
+        markup = chart.build().render()
+        ET.fromstring(markup)
+        self.assertIn('id="edge-labels"', markup)
+
+    def test_skip_edge_keeps_nodes_separate(self) -> None:
+        chart = Flowchart(title="跨层")
+        start = chart.start("开始")
+        check = chart.decision("需焊接？")
+        weld = chart.step("焊接")
+        finish = chart.end("结束")
+        chart.connect(start, check)
+        chart.connect(check, weld, label="是")
+        chart.connect(check, finish, label="否")
+        chart.connect(weld, finish)
+        markup = chart.build().render()
+        ET.fromstring(markup)
+        self.assertGreaterEqual(markup.count("<polyline"), 4)
+
+    def test_wrap_text_never_starts_with_closing_punctuation(self) -> None:
+        text = "车一凸一凹止口；TIG + ER316L 对接焊，焊后车外壁焊缝余高"
+        lines = wrap_text(text, 120, 17)
+        self.assertGreater(len(lines), 1)
+        for line in lines:
+            self.assertFalse(line.startswith(("，", "。", "；", "）")), line)
+            self.assertLessEqual(
+                estimate_text_width(line, 17), 120 + 17, line
+            )
+
+    def test_empty_chart_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            Flowchart().build()
+
+
+if __name__ == "__main__":
+    unittest.main()

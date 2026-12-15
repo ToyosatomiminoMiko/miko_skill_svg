@@ -8,6 +8,9 @@ DSH 技能:**几何优先**地用 Python(纯标准库)拼 SVG。矩形/圆/椭�
 新图**照范例改**,不要从零手写坐标。**具体某张图的脚本放那张图自己的项目目录**,
 技能里只放可复用的底座(见 `SKILL.md` 的“出图脚本放哪”)。
 
+另含 `svgkit.flowchart`: 用标准流程图符号(起止框/处理框/判断框/输入输出框)画
+程序流程图与工艺流程图,只给节点和连线,自动分层布局、分支展开与回路走线。
+
 ## 预览
 
 - `assets/flag.svg` — 800×532 范例成图(红底 + 白色党徽)
@@ -46,16 +49,36 @@ Svg(512, 512).add(
 ).save("badge.svg")
 ```
 
+```python
+from svgkit.flowchart import Flowchart
+
+chart = Flowchart(title="来料检验")
+start = chart.start("来料")
+check = chart.decision("合格？")
+chart.connect(start, check)
+chart.connect(check, chart.end("入库"), label="是")
+chart.connect(check, chart.end("隔离"), label="否")
+chart.save("incoming.svg")
+```
+
+流程图是普通 `Svg`, 可以 `.save()` 也可以内嵌 HTML; 参数与布局规则见
+`references/flowchart.md`。自检:
+
+```sh
+python3 -m unittest discover -s tests
+```
+
 更完整的 API 与工作流见 `SKILL.md` 与 `references/`。
 
 ## 结构
 
 ```
-scripts/svgkit/           # 构建底座: Svg / 图元 / 几何助手 / 确定性序列化
+scripts/svgkit/           # 构建底座: Svg / 图元 / 几何助手 / 流程图 / 确定性序列化
 scripts/fit.py            # 位图 -> 色块轮廓顶点(一轮,不默认执行)
+tests/test_flowchart.py   # 流程图自检
 examples/myanmar_flag/    # 内置范例: 参数 -> 四部件 -> 拼装整旗
 
-references/               # 几何配方、输出契约、文字、踩坑、拟合(仅有参考图时)、观察记录
+references/               # 几何配方、输出契约、文字、踩坑、流程图、拟合、观察记录
 assets/                   # 范例产物
 ```
 

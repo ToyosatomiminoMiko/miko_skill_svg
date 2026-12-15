@@ -1,7 +1,7 @@
 ---
 name: miko-skill-svg
-description: 用 Python(纯标准库)以几何图元拼装 SVG:矩形/圆/椭圆/直线/折线/多边形/圆弧;只有真曲线(圆弧、贝塞尔)和需要 fill-rule 的复合轮廓才交给 path。输出确定性、可编辑、可直接在浏览器/Inkscape 里改。当用户要画或重画由简单几何图形组成的矢量图(徽标、旗帜、齿轮、星形、示意图、装饰图形),或要把一张位图重建成干净可编辑的 SVG 时使用。
-whenToUse: 用户要求生成/修改 SVG,且图形由矩形、圆、多边形、圆弧等几何图元组成;或已有几何参数(角度/半径/齿数/间距)需要画成矢量图;或要把位图重建为可编辑 SVG。不适合照片级插画、手绘曲线、以文字排版为主的海报。
+description: 用 Python(纯标准库)以几何图元拼装 SVG:矩形/圆/椭圆/直线/折线/多边形/圆弧;只有真曲线(圆弧、贝塞尔)和需要 fill-rule 的复合轮廓才交给 path。输出确定性、可编辑、可直接在浏览器/Inkscape 里改;还能用 svgkit.flowchart 画程序流程图/工艺流程图(标准起止框、判断框、处理框、输入输出框,自动分层布局与回路走线)。当用户要画或重画由简单几何图形组成的矢量图(徽标、旗帜、齿轮、星形、示意图、装饰图形),或要把一张位图重建成干净可编辑的 SVG 时使用。
+whenToUse: 用户要求生成/修改 SVG,且图形由矩形、圆、多边形、圆弧等几何图元组成;或已有几何参数(角度/半径/齿数/间距)需要画成矢量图;或要把位图重建为可编辑 SVG;或要画程序流程图/工艺流程图/框图(有判断、分支、回路)。不适合照片级插画、手绘曲线、以文字排版为主的海报。
 ---
 
 # 几何优先的 SVG:用简单图形拼图,而不是一条 path 画到底
@@ -61,9 +61,11 @@ miko-skill-svg/
 │   ├── doc.py                 # Svg: 根元素 / viewBox / save
 │   ├── shapes.py              # Rect/Circle/Ellipse/Line/Polyline/Polygon/Path/Text/Group/Defs/渐变
 │   ├── geom.py                # 点列变换、圆弧、圆/多边形采样、正多边形/星形/透镜形
+│   ├── flowchart.py           # 程序流程图: 标准符号 + 分层布局 + 正交箭头连线
 │   └── serialize.py           # 确定性数字格式、XML 转义、属性顺序
 ├── scripts/fit.py             # 位图参考的一轮拟合(色块→轮廓→RDP→JSON), 不默认执行
 ├── scripts/font_embed.py      # 字体子集 + 内嵌 @font-face + 墨迹居中修正(可选, 需 fontTools)
+├── tests/test_flowchart.py    # flowchart 自检: 符号/回路/跨层边/确定性/折行
 ├── examples/myanmar_flag/     # 完整范例: 从冻结参数重绘整面旗
 │   ├── constants.py           # 全部数值参数(唯一调参入口)
 │   ├── wreath.py / gear.py / root.py / map.py   # 四个部件,各自输出局部坐标的图元
@@ -75,6 +77,7 @@ miko-skill-svg/
 │   ├── text-font.md           # 文字与字体、内嵌自定义字体子集
 │   ├── pitfalls.md            # 两仓踩过的坑
 │   ├── observations.md        # 偶然观察(待验证/已证伪),不是规则集
+│   ├── flowchart.md           # 流程图符号/布局规则/参数/限制
 │   └── fitting-with-reference.md  # 只有拿到参考位图时的拟合流程 + fit.py 用法
 └── assets/                    # 范例产物(flag.svg / emblem.svg)
 ```
@@ -113,6 +116,33 @@ Svg(800, 532).add(gradient, background)        # 先定义, 后引用
 所有元素都接受公共样式参数:`id / transform / fill / fill-opacity / fill-rule / stroke /
 stroke-width / stroke-linecap / stroke-linejoin / stroke-opacity / opacity / mask / clip-path`,
 以及 `attrs={"custom": "..."}` 追加任意属性。
+
+## 程序流程图
+
+框图/流程图不要让调用方手算坐标: `svgkit.flowchart.Flowchart` 只收节点和连线,
+自动分层、分支左右展开、回路走右侧走廊。符号用标准流程图那一套:
+起止=圆角矩形(`start()`/`end()`), 处理=矩形(`step()`), 判断=菱形(`decision()`),
+输入输出=平行四边形(`io()`); 起止框可用 `terminator_shape="parallelogram"` 改形状。
+
+```python
+from svgkit.flowchart import Flowchart
+
+chart = Flowchart(title="来料检验")
+start = chart.start("来料")
+check = chart.decision("合格？")
+ok = chart.end("入库")
+bad = chart.end("隔离")
+
+chart.connect(start, check)
+chart.connect(check, ok, label="是")
+chart.connect(check, bad, label="否")
+chart.save("incoming.svg")
+```
+
+回路只需 `chart.connect(下游, 上游)`(布局自动识别回边)。多张图内嵌进同一个 HTML 时
+给每张图 `id_prefix="x-"`, 避免 `edges`/`nodes` id 重复。文字宽度是估算折行,不是字体
+测量; 完整参数、布局规则与限制见 `references/flowchart.md`, 自检:
+`python3 -m unittest discover -s tests`。
 
 ## 工作流
 
@@ -187,6 +217,7 @@ from svgkit import Svg, Polygon
 - `references/text-font.md` — 文字、字体栈、中文、内嵌自定义字体子集(`scripts/font_embed.py`)
 - `references/pitfalls.md` — 两仓踩过的坑(数字格式、mask、手改回流、分辨率天花板等)
 - `references/observations.md` — 偶然观察记录:未验证的发现先放这里,达标才晋升
+- `references/flowchart.md` — 程序流程图的符号、参数、布局规则与限制
 - `references/fitting-with-reference.md` — 拿到参考位图时的拟合流程、`scripts/fit.py` 用法与验收口径
 
 ## 自我演进(按证据沉淀,不按次数)
