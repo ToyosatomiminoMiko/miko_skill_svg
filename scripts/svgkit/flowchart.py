@@ -501,6 +501,67 @@ class Flowchart:
                     )
                     entries.append((desired, node))
                 _place_layer(entries, self.gap_x)
+        self._spread_side_children()
+
+    def _spread_side_children(self) -> None:
+        """把判断框两侧分支的目标推到左右顶点之外, 让侧向分支能一次折弯到位."""
+        for rank in range(len(self._layers) - 1):
+            for node in self._layers[rank]:
+                if node.kind != "decision":
+                    continue
+                forward = self._forward_out[node]
+                if len(forward) < 2 or any(edge.rank_gap != 1 for edge in forward):
+                    continue
+                children = sorted(
+                    {edge.dst for edge in forward},
+                    key=lambda child: (child.x, child.uid),
+                )
+                if len(children) < 2:
+                    continue
+                left_bound = node.x - node.width / 2
+                if children[0].x > left_bound:
+                    self._move_in_layer(children[0], left_bound - children[0].x)
+                right_bound = node.x + node.width / 2
+                if children[-1].x < right_bound:
+                    self._move_in_layer(children[-1], right_bound - children[-1].x)
+
+    def _move_in_layer(self, node: Node, delta: float) -> None:
+        """平移节点并推开相邻节点, 保持层内顺序与 gap_x."""
+        if abs(delta) < 1e-9:
+            return
+        layer = self._layers[node.rank]
+        index = layer.index(node)
+        node.x += delta
+        if delta < 0:
+            while index > 0:
+                previous = layer[index - 1]
+                current = layer[index]
+                overlap = (
+                    previous.x
+                    + previous.width / 2
+                    + self.gap_x
+                    + current.width / 2
+                    - current.x
+                )
+                if overlap <= 0:
+                    break
+                previous.x -= overlap
+                index -= 1
+        else:
+            while index < len(layer) - 1:
+                current = layer[index]
+                following = layer[index + 1]
+                overlap = (
+                    current.x
+                    + current.width / 2
+                    + self.gap_x
+                    + following.width / 2
+                    - following.x
+                )
+                if overlap <= 0:
+                    break
+                following.x += overlap
+                index += 1
 
     def _assign_y(self) -> None:
         top = 0.0
@@ -718,9 +779,11 @@ class Flowchart:
         """判断能否从侧顶点一次折弯直达目标: 目标在出线侧, 且横线不穿同层节点."""
         src = edge.src
         dst = edge.dst
-        if outward * (dst.x - start[0]) <= 0.01:
+        if outward * (dst.x - start[0]) < -0.01:
             return False
         left, right = sorted((start[0], dst.x))
+        if right - left <= 0.01:
+            return True
         for node in self._nodes:
             if node is src or node is dst:
                 continue
@@ -748,7 +811,10 @@ class Flowchart:
             label_anchor = "end" if outward < 0 else "start"
             if self._side_route_is_clear(edge, start, outward):
                 # 目标就在出线一侧时直接横出再下折, 避免为了回到目标 x 产生多余的折返.
-                points = [start, (dst.x, start[1]), (dst.x, target_top)]
+                if abs(dst.x - start[0]) <= 0.01:
+                    points = [start, (dst.x, target_top)]
+                else:
+                    points = [start, (dst.x, start[1]), (dst.x, target_top)]
             else:
                 out_x = start[0] + outward * self.side_gap
                 middle_y = (bottom_y + target_top) / 2

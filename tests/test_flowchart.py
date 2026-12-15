@@ -36,6 +36,17 @@ def _branch_chart(terminator_shape: str = "parallelogram") -> Flowchart:
     return chart
 
 
+def _edge_vertex_counts(markup: str, prefix: str = "t-") -> list[int]:
+    root = ET.fromstring(markup)
+    ns = "{http://www.w3.org/2000/svg}"
+    edges = root.find(f"{ns}g[@id='{prefix}edges']")
+    assert edges is not None
+    return [
+        len(polyline.attrib["points"].split())
+        for polyline in edges.findall(f"{ns}polyline")
+    ]
+
+
 class FlowchartTests(unittest.TestCase):
     def test_build_is_deterministic_and_parses(self) -> None:
         chart = _branch_chart()
@@ -84,17 +95,23 @@ class FlowchartTests(unittest.TestCase):
         self.assertNotRegex(markup, r'<polygon[^>]*fill="#e8f1fb"')
 
     def test_side_branch_uses_one_bend_when_path_is_clear(self) -> None:
-        markup = _branch_chart().build().render()
-        root = ET.fromstring(markup)
-        ns = "{http://www.w3.org/2000/svg}"
-        edges = root.find(f"{ns}g[@id='t-edges']")
-        self.assertIsNotNone(edges)
-        vertex_counts = [
-            len(polyline.attrib["points"].split())
-            for polyline in edges.findall(f"{ns}polyline")
-        ]
+        vertex_counts = _edge_vertex_counts(_branch_chart().build().render())
         # 两个判断分支都在出线侧且横线无遮挡: 各只保留一个拐点, 不应再有五点的折返.
         self.assertEqual(vertex_counts.count(3), 2)
+        self.assertNotIn(5, vertex_counts)
+
+    def test_wide_decision_spreads_children_outside_for_one_bend(self) -> None:
+        chart = Flowchart(title="宽判断")
+        start = chart.start("开始")
+        check = chart.decision("这是一个很长很宽需要判断的节点吗？")
+        no = chart.end("否")
+        yes = chart.end("是")
+        chart.connect(start, check)
+        chart.connect(check, no, label="否")
+        chart.connect(check, yes, label="是")
+        vertex_counts = _edge_vertex_counts(chart.build().render(), prefix="")
+        # 宽菱形下方的孩子被推到两侧顶点之外, 两条分支都不需要折返.
+        self.assertLessEqual(max(vertex_counts), 3)
         self.assertNotIn(5, vertex_counts)
 
     def test_loop_is_layouted_without_error(self) -> None:
