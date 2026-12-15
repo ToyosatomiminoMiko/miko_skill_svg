@@ -709,6 +709,29 @@ class Flowchart:
 
     # -- 连线走线 ----------------------------------------------------------- #
 
+    def _side_route_is_clear(
+        self,
+        edge: _Edge,
+        start: tuple[float, float],
+        outward: float,
+    ) -> bool:
+        """判断能否从侧顶点一次折弯直达目标: 目标在出线侧, 且横线不穿同层节点."""
+        src = edge.src
+        dst = edge.dst
+        if outward * (dst.x - start[0]) <= 0.01:
+            return False
+        left, right = sorted((start[0], dst.x))
+        for node in self._nodes:
+            if node is src or node is dst:
+                continue
+            if (
+                node.y - node.height / 2 <= src.y <= node.y + node.height / 2
+                and node.x - node.width / 2 < right
+                and node.x + node.width / 2 > left
+            ):
+                return False
+        return True
+
     def _route(
         self, edge: _Edge
     ) -> tuple[list[tuple[float, float]], tuple[float, float], str]:
@@ -721,17 +744,21 @@ class Flowchart:
         if edge.rank_gap == 1 and edge.start_side in ("left", "right"):
             outward = -1.0 if edge.start_side == "left" else 1.0
             start = (src.x + outward * src.width / 2, src.y)
-            out_x = start[0] + outward * self.side_gap
-            middle_y = (bottom_y + target_top) / 2
-            points = [
-                start,
-                (out_x, start[1]),
-                (out_x, middle_y),
-                (dst.x, middle_y),
-                (dst.x, target_top),
-            ]
             label_x = start[0] + outward * 6
             label_anchor = "end" if outward < 0 else "start"
+            if self._side_route_is_clear(edge, start, outward):
+                # 目标就在出线一侧时直接横出再下折, 避免为了回到目标 x 产生多余的折返.
+                points = [start, (dst.x, start[1]), (dst.x, target_top)]
+            else:
+                out_x = start[0] + outward * self.side_gap
+                middle_y = (bottom_y + target_top) / 2
+                points = [
+                    start,
+                    (out_x, start[1]),
+                    (out_x, middle_y),
+                    (dst.x, middle_y),
+                    (dst.x, target_top),
+                ]
             return (points, (label_x, start[1] - 8), label_anchor)
         if edge.rank_gap > 1 and edge.start_side == "right":
             lane = edge.lane_x

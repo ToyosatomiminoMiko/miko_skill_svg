@@ -83,6 +83,20 @@ class FlowchartTests(unittest.TestCase):
         self.assertRegex(markup, r'<rect[^>]*fill="#e8f1fb"')
         self.assertNotRegex(markup, r'<polygon[^>]*fill="#e8f1fb"')
 
+    def test_side_branch_uses_one_bend_when_path_is_clear(self) -> None:
+        markup = _branch_chart().build().render()
+        root = ET.fromstring(markup)
+        ns = "{http://www.w3.org/2000/svg}"
+        edges = root.find(f"{ns}g[@id='t-edges']")
+        self.assertIsNotNone(edges)
+        vertex_counts = [
+            len(polyline.attrib["points"].split())
+            for polyline in edges.findall(f"{ns}polyline")
+        ]
+        # 两个判断分支都在出线侧且横线无遮挡: 各只保留一个拐点, 不应再有五点的折返.
+        self.assertEqual(vertex_counts.count(3), 2)
+        self.assertNotIn(5, vertex_counts)
+
     def test_loop_is_layouted_without_error(self) -> None:
         chart = Flowchart(title="回路")
         start = chart.start("开始")
