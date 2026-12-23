@@ -1,7 +1,7 @@
 ---
 name: miko-skill-svg
-description: 用 Python(纯标准库)以几何图元拼装 SVG:矩形/圆/椭圆/直线/折线/多边形/圆弧;只有真曲线(圆弧、贝塞尔)和需要 fill-rule 的复合轮廓才交给 path。输出确定性、可编辑、可直接在浏览器/Inkscape 里改;还能用 svgkit.flowchart 画程序流程图/工艺流程图(标准起止框、判断框、处理框、输入输出框,自动分层布局与回路走线)。当用户要画或重画由简单几何图形组成的矢量图(徽标、旗帜、齿轮、星形、示意图、装饰图形),或要把一张位图重建成干净可编辑的 SVG 时使用。
-whenToUse: 用户要求生成/修改 SVG,且图形由矩形、圆、多边形、圆弧等几何图元组成;或已有几何参数(角度/半径/齿数/间距)需要画成矢量图;或要把位图重建为可编辑 SVG;或要画程序流程图/工艺流程图/框图(有判断、分支、回路)。不适合照片级插画、手绘曲线、以文字排版为主的海报。
+description: 用 Python(纯标准库)以几何图元拼装 SVG:矩形/圆/椭圆/直线/折线/多边形/圆弧;只有真曲线(圆弧、贝塞尔)和需要 fill-rule 的复合轮廓才交给 path。输出确定性、可编辑、可直接在浏览器/Inkscape 里改;还能用 svgkit.flowchart 画程序流程图/工艺流程图(标准起止框、判断框、处理框、输入输出框,自动分层布局与回路走线),用 svgkit.drafting 画 A4/A1 机械工程图(主/俯视、剖视、尺寸、标题栏)。当用户要画或重画由简单几何图形组成的矢量图(徽标、旗帜、齿轮、星形、示意图、装饰图形),或要把一张位图重建成干净可编辑的 SVG,或画零件尺寸图/多视图工程图时使用。
+whenToUse: 用户要求生成/修改 SVG,且图形由矩形、圆、多边形、圆弧等几何图元组成;或已有几何参数(角度/半径/齿数/间距)需要画成矢量图;或要把位图重建为可编辑 SVG;或要画程序流程图/工艺流程图/框图(有判断、分支、回路);或要画机械工程图/零件尺寸图(多视图、剖视、尺寸、标题栏、A4/A1)。不适合照片级插画、手绘曲线、以文字排版为主的海报。
 ---
 
 # 几何优先的 SVG:用简单图形拼图,而不是一条 path 画到底
@@ -62,11 +62,13 @@ miko-skill-svg/
 │   ├── shapes.py              # Rect/Circle/Ellipse/Line/Polyline/Polygon/Path/Text/Group/Defs/渐变
 │   ├── geom.py                # 点列变换、圆弧、圆/多边形采样、正多边形/星形/透镜形
 │   ├── flowchart.py           # 程序流程图: 标准符号 + 分层布局 + 正交箭头连线
+│   ├── drafting.py            # 工程图: 尺寸 / 引线 / 箭头 / 中心线 / 剖面线
 │   └── serialize.py           # 确定性数字格式、XML 转义、属性顺序
 ├── scripts/fit.py             # 位图参考的一轮拟合(色块→轮廓→RDP→JSON), 不默认执行
 ├── scripts/font_embed.py      # 字体子集 + 内嵌 @font-face + 墨迹居中修正(可选, 需 fontTools)
-├── tests/test_flowchart.py    # flowchart 自检: 符号/回路/跨层边/确定性/折行
+├── tests/test_*.py            # flowchart / drafting / 工程图示例自检
 ├── examples/myanmar_flag/     # 完整范例: 从冻结参数重绘整面旗
+├── examples/engineering_drawing/  # 完整范例: A4 底板工程图(主/俯视/剖视/标题栏)
 │   ├── constants.py           # 全部数值参数(唯一调参入口)
 │   ├── wreath.py / gear.py / root.py / map.py   # 四个部件,各自输出局部坐标的图元
 │   ├── build.py               # 拼装并输出 assets/flag.svg、assets/emblem.svg
@@ -78,8 +80,9 @@ miko-skill-svg/
 │   ├── pitfalls.md            # 两仓踩过的坑
 │   ├── observations.md        # 偶然观察(待验证/已证伪),不是规则集
 │   ├── flowchart.md           # 流程图符号/布局规则/参数/限制
+│   ├── engineering-drawing.md # A4/A1 工程图:比例/投影/尺寸/剖视/标题栏/验证
 │   └── fitting-with-reference.md  # 只有拿到参考位图时的拟合流程 + fit.py 用法
-└── assets/                    # 范例产物(flag.svg / emblem.svg)
+└── assets/                    # 范例产物(flag.svg / emblem.svg / engineering_drawing.svg)
 ```
 
 ## svgkit 速查
@@ -144,6 +147,29 @@ chart.save("incoming.svg")
 测量; 完整参数、布局规则与限制见 `references/flowchart.md`, 自检:
 `python3 -m unittest discover -s tests`。
 
+## 工程图（A4/A1）
+
+机械零件尺寸图不要从零手写尺寸线：用 `svgkit.drafting` 的 `dim_h` / `dim_v` /
+`leader` / `centerline` / `hatch_rect`，页面仍按 `Svg` 的普通图元组装。图纸物理尺寸用
+`Svg("297mm", "210mm", viewbox="0 0 297 210")`；模型距离只在页面映射里乘比例，文字和
+箭头不跟着缩。完整流程、A4 排版和 A1→A4 检查单见 `references/engineering-drawing.md`，
+可运行范例是 `examples/engineering_drawing/`。
+
+```python
+from svgkit import Svg
+from svgkit.drafting import dim_h, hatch_rect
+
+svg = Svg("297mm", "210mm", viewbox="0 0 297 210")
+svg.add(
+    hatch_rect(20, 40, 120, 12, spacing=3),
+    dim_h(20, 140, 32, 40, 40, "120"),
+)
+svg.save("part.svg")
+```
+
+工程图不是“把几何缩小到纸上”：先定纸张和比例，再按主视图/俯视图/剖视/局部放大
+分块排；尺寸值来自模型参数，标题栏的比例、图幅和技术要求要和实际视图一致。
+
 ## 工作流
 
 1. **拆图元清单**:把目标图分解成 rect / circle / polygon / 圆弧 的清单,写清每个形状的
@@ -183,8 +209,8 @@ python3 examples/myanmar_flag/build.py      # -> assets/flag.svg, assets/emblem.
 
 ## 出图脚本放哪(重要)
 
-技能里只放**可复用的底座**(`scripts/svgkit/`、`scripts/fit.py`、`scripts/font_embed.py`)和一份内置范例
-(`examples/myanmar_flag/`)。**具体某张图的脚本与产物,放那张图自己的项目目录**,不要塞进技能:
+技能里只放**可复用的底座**(`scripts/svgkit/`、`scripts/fit.py`、`scripts/font_embed.py`)和内置范例
+(`examples/myanmar_flag/`、`examples/engineering_drawing/`)。**具体某张图的脚本与产物,放那张图自己的项目目录**,不要塞进技能:
 
 ```
 <项目目录>/
@@ -218,6 +244,7 @@ from svgkit import Svg, Polygon
 - `references/pitfalls.md` — 两仓踩过的坑(数字格式、mask、手改回流、分辨率天花板等)
 - `references/observations.md` — 偶然观察记录:未验证的发现先放这里,达标才晋升
 - `references/flowchart.md` — 程序流程图的符号、参数、布局规则与限制
+- `references/engineering-drawing.md` — A4/A1 工程图的纸张/比例/投影/尺寸/剖视/标题栏流程
 - `references/fitting-with-reference.md` — 拿到参考位图时的拟合流程、`scripts/fit.py` 用法与验收口径
 
 ## 自我演进(按证据沉淀,不按次数)
@@ -245,7 +272,7 @@ from svgkit import Svg, Polygon
    (例:`docs: 记录 <话题>(复现 2 次: <任务A> / <任务B>)` 或 `docs: 记录 <话题>(自检: <命令>)`).
 4. 证据变弱或被证伪的「规律」直接删或改写,不要因为写过就供着;`[已证伪]` 条目留在
    `observations.md` 里说明原因,避免重新踩坑.
-5. **自检**:`python3 examples/myanmar_flag/build.py` 后 `git status --porcelain assets/` 必须为空(生成器是确定性的;若非空说明输出契约被破坏). 不通过先修,别把坏状态提交.
+5. **自检**:`python3 examples/myanmar_flag/build.py`、`python3 examples/engineering_drawing/build.py` 后 `git status --porcelain assets/` 必须为空(生成器是确定性的;若非空说明输出契约被破坏). 不通过先修,别把坏状态提交.
 6. **提交并推送**:`bash scripts/git_sync.sh "<feat|fix|docs|example>: 一句话"`.
    工作区干净时自动跳过;推送失败保留本地提交并打印重试命令(代理 `127.0.0.1:7897`
    未启动时脚本自动直连重试).
